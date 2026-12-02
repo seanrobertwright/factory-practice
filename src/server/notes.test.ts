@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { appendCapture, readDailyNote } from "./notes";
 
 let dir: string;
-// Local-time constructor: 2 Dec 2026, 09:05 wherever the tests run.
+// Local-time constructor: 2 Dec 2026 at h:m in the test process's zone (bun test runs in UTC).
 const at = (h: number, m: number) => new Date(2026, 11, 2, h, m);
 
 beforeEach(() => {
@@ -44,4 +44,16 @@ test("a capture with line breaks is saved as one line", () => {
 test("reading a day with no note shows its heading and creates no file", () => {
   expect(readDailyNote(dir, at(9, 5))).toEqual({ name: "2026-12-02", markdown: "# 2026-12-02\n" });
   expect(existsSync(join(dir, "2026-12-02.md"))).toBe(false);
+});
+
+test("the note and its time follow the local clock, not UTC", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/New_York"; // 21:30 here on 2 Dec is already 3 Dec in UTC
+  try {
+    appendCapture(dir, "evening thought", at(21, 30));
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+  expect(readFileSync(join(dir, "2026-12-02.md"), "utf-8")).toBe("# 2026-12-02\n\n- 21:30 evening thought\n");
 });

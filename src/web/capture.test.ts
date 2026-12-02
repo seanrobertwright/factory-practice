@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capture, initialCapture, isCaptureKey, type CaptureState } from "./capture";
+import { capture, initialCapture, isCaptureKey, requestNote, type CaptureState } from "./capture";
 
 const key = (over: Partial<Parameters<typeof isCaptureKey>[0]> = {}) => ({
   key: "n",
@@ -45,4 +45,22 @@ test("text typed while a save is in flight is kept, and a second submit waits", 
   expect(capture(typing, { type: "submitted" })).toBe(typing);
   const saved = capture(typing, { type: "saved", note: note("# 2026-12-02\n\n- 09:05 a thought\n") });
   expect(saved.text).toBe("next one");
+});
+
+test("a reply that is not OK is a failure, with the server's message or a plain one", async () => {
+  const realFetch = globalThis.fetch;
+  const replyWith = (make: () => Promise<Response>) => (globalThis.fetch = make as unknown as typeof fetch);
+  try {
+    replyWith(async () => Response.json(note("# 2026-12-02\n")));
+    expect(await requestNote()).toEqual({ ok: true, note: note("# 2026-12-02\n") });
+    replyWith(async () => Response.json({ error: "disk full" }, { status: 500 }));
+    expect(await requestNote()).toEqual({ ok: false, error: "disk full" });
+    // The dev proxy's bare 500 when the API server is down, and no network at all.
+    replyWith(async () => new Response("", { status: 500 }));
+    expect(await requestNote()).toEqual({ ok: false, error: "Could not reach the app" });
+    replyWith(() => Promise.reject(new TypeError("fetch failed")));
+    expect(await requestNote()).toEqual({ ok: false, error: "Could not reach the app" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

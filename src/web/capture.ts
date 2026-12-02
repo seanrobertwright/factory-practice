@@ -48,17 +48,16 @@ export function capture(state: CaptureState, action: CaptureAction): CaptureStat
   }
 }
 
-/** Loads (or, with a POST `init`, saves to) today's note. Never throws: failures come back as `{ ok: false }`. */
+/**
+ * Loads (or, with a POST `init`, saves to) today's note. Never throws: failures come back as `{ ok: false }`.
+ * A reply without the server's own `{ error }` (no network, or the dev proxy's bare 500 when the API is down)
+ * means the app's server did not answer, and says so.
+ */
 export async function requestNote(
   init?: RequestInit,
 ): Promise<{ ok: true; note: Note } | { ok: false; error: string }> {
-  let res: Response;
-  try {
-    res = await fetch("/api/notes/today", init);
-  } catch {
-    return { ok: false, error: "Could not reach the app" };
-  }
-  const body = await res.json().catch(() => null);
-  if (res.ok && body) return { ok: true, note: body as Note };
-  return { ok: false, error: typeof body?.error === "string" ? body.error : `${res.status} ${res.statusText}` };
+  const res = await fetch("/api/notes/today", init).catch(() => null);
+  const body = await res?.json().catch(() => null);
+  if (res?.ok && body) return { ok: true, note: body as Note };
+  return { ok: false, error: typeof body?.error === "string" ? body.error : "Could not reach the app" };
 }
